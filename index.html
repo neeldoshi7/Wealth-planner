@@ -739,19 +739,22 @@ function series(h,Y,bump=0){
 function compute(Yo){
   const Y=Yo||state.years, z=()=>Array(Y+1).fill(0);
   const R={Y,total:z(),inv:z(),low:z(),high:z(),pay:z(),seg:{},segInv:{},segRet:{},rows:{},lump:0,sip:0,wret:0,cat:{},catSip:{}};
-  SEGS.forEach(s=>{R.seg[s.k]=z();R.segInv[s.k]=z()});
+  [...SEGS.map(s=>s.k),'mflump','mfsip'].forEach(k=>{R.seg[k]=z();R.segInv[k]=z()});
   let wsum=0;
   for(const h of state.holdings){
     const a=series(h,Y),lo=series(h,Y,-state.spread),hi=series(h,Y,state.spread);
     R.rows[h.id]={fv:a.val[Y],inv:a.inv[Y],pay:a.pay[Y],cmf:a.cmf[Y]};
-    for(let y=0;y<=Y;y++){R.total[y]+=a.val[y];R.inv[y]+=a.inv[y];R.low[y]+=lo.val[y];R.high[y]+=hi.val[y];R.seg[h.seg][y]+=a.val[y];R.segInv[h.seg][y]+=a.inv[y];R.pay[y]+=a.pay[y]}
+    for(let y=0;y<=Y;y++){R.total[y]+=a.val[y];R.inv[y]+=a.inv[y];R.low[y]+=lo.val[y];R.high[y]+=hi.val[y];R.seg[h.seg][y]+=a.val[y];R.segInv[h.seg][y]+=a.inv[y];R.pay[y]+=a.pay[y];if(h.seg==='mf'){const sk=h.mode==='sip'?'mfsip':'mflump';R.seg[sk][y]+=a.val[y];R.segInv[sk][y]+=a.inv[y]}}
     if(h.mode==='lump') R.lump+=+h.amount||0; else R.sip+=+h.amount||0;
-    wsum+=a.inv[Y]*(+h.ret||0);R.segRet[h.seg]=(R.segRet[h.seg]||0)+a.inv[Y]*(+h.ret||0);
+    wsum+=a.inv[Y]*(+h.ret||0);R.segRet[h.seg]=(R.segRet[h.seg]||0)+a.inv[Y]*(+h.ret||0);if(h.seg==='mf'){const sk=h.mode==='sip'?'mfsip':'mflump';R.segRet[sk]=(R.segRet[sk]||0)+a.inv[Y]*(+h.ret||0)}
     const ck=h.seg+'|'+(h.cat||CAT_DEF[h.seg]);R.cat[ck]=(R.cat[ck]||0)+a.inv[Y];if(h.mode==='sip')R.catSip[ck]=(R.catSip[ck]||0)+a.inv[Y];
   }
   R.fv=R.total[Y];R.put=R.inv[Y];R.paid=R.pay[Y];R.gain=R.fv-R.put;R.wret=R.put?wsum/R.put:0;
   R.active=SEGS.filter(s=>state.holdings.some(h=>h.seg===s.k&&filled(h)));
-  SEGS.forEach(s=>{const i=R.segInv[s.k][Y];R.segRet[s.k]=i?(R.segRet[s.k]||0)/i:0});
+  [...SEGS.map(s=>s.k),'mflump','mfsip'].forEach(k=>{const i=R.segInv[k][Y];R.segRet[k]=i?(R.segRet[k]||0)/i:0});
+  // Year by year and Portfolio summary show mutual fund SIPs as their own line
+  const mfS=SEGS.find(s=>s.k==='mf'),hasL=state.holdings.some(h=>h.seg==='mf'&&h.mode!=='sip'&&filled(h)),hasS=state.holdings.some(h=>h.seg==='mf'&&h.mode==='sip'&&filled(h));
+  R.split=R.active.flatMap(s=>s.k!=='mf'?[s]:[...(hasL?[Object.assign({},mfS,{k:'mflump',name:'Mutual Funds',mfType:'lump'})]:[]),...(hasS?[Object.assign({},mfS,{k:'mfsip',name:'SIP Investments',ci:2,mfType:'sip'})]:[])]);
   return R;
 }
 
@@ -759,7 +762,7 @@ function compute(Yo){
 function summary(){
   const Y=state.years,H=[5,7,10];if(!H.includes(Y))H.push(Y);H.sort((a,b)=>a-b);
   const R=compute(),RX=compute(Math.max(...H));
-  const rows=R.active.map(s=>({s,inv:R.segInv[s.k][Y],ret:R.segRet[s.k],vals:H.map(h=>RX.seg[s.k][h]),pay:RX.pay}));
+  const rows=R.split.map(s=>({s,inv:R.segInv[s.k][Y],ret:R.segRet[s.k],vals:H.map(h=>RX.seg[s.k][h]),pay:RX.pay}));
   rows.forEach(r=>r.pct=R.put?r.inv/R.put*100:0);
   return {Y,H,R,RX,rows,tot:{inv:R.put,ret:R.wret,vals:H.map(h=>RX.total[h])},beyond:H.some(h=>h>Y)};
 }
@@ -1009,8 +1012,8 @@ function drawSummary(){
 // Exit tax. Bond interest is taxed at the client's slab rate; everything else is long-term capital gains after the yearly exemption,
 // which is shared across categories in proportion to their capital gains.
 const bondInterest=Y=>state.holdings.filter(h=>isBond(h)&&filled(h)&&h.coupon!=='payout').reduce((a,h)=>a+(+h.amount||0)*(+h.ret||0)/100,0)*Y;
-function exitTax(R){const t=(+state.tax||0)/100,sl=(+(state.slab??30)||0)/100,Y=R.Y,E=Math.max(0,+(state.exempt??125000)||0);
-  const raw=R.active.map(s=>{const inv=R.segInv[s.k][Y],val=R.seg[s.k][Y],gain=val-inv,si=s.k==='bond'?Math.max(0,Math.min(gain,bondInterest(Y))):0;return {s,inv,val,gain,slabI:si,cg:gain-si}});
+function exitTax(R,list){const t=(+state.tax||0)/100,sl=(+(state.slab??30)||0)/100,Y=R.Y,E=Math.max(0,+(state.exempt??125000)||0);
+  const raw=(list||R.active).map(s=>{const inv=R.segInv[s.k][Y],val=R.seg[s.k][Y],gain=val-inv,si=s.k==='bond'?Math.max(0,Math.min(gain,bondInterest(Y))):0;return {s,inv,val,gain,slabI:si,cg:gain-si}});
   const P=raw.reduce((a,r)=>a+Math.max(0,r.cg),0),f=P>0?Math.max(0,1-E/P):0;
   const rows=raw.map(r=>Object.assign(r,{taxable:Math.max(0,r.cg)*f,tax:Math.max(0,r.cg)*f*t+r.slabI*sl}));
   const sum=k=>rows.reduce((a,r)=>a+r[k],0),gain=R.fv-R.put,tax=sum('tax');
@@ -1027,9 +1030,9 @@ function drawTax(R){
 }
 function drawTable(R){
   const P=R.paid>0;
-  let h=`<tr><th>Year</th><th>Age</th><th>Invested so far</th>${R.active.map(s=>`<th>${s.name}</th>`).join('')}<th>Total value</th><th>Gain</th>${P?'<th>Coupons paid out</th>':''}</tr>`;
-  for(let y=1;y<=R.Y;y++) h+=`<tr${y===R.Y?' class="tot"':''}><td>${YEAR0+y}</td><td>${state.age+y}</td><td>${short(R.inv[y])}</td>${R.active.map(s=>`<td>${short(R.seg[s.k][y])}</td>`).join('')}<td><b>${short(R.total[y])}</b></td><td class="g">${short(R.total[y]-R.inv[y])}</td>${P?`<td>${short(R.pay[y])}</td>`:''}</tr>`;
-  const T=exitTax(R),ncol=6+R.active.length+(P?1:0);
+  let h=`<tr><th>Year</th><th>Age</th><th>Invested so far</th>${R.split.map(s=>`<th>${s.name}</th>`).join('')}<th>Total value</th><th>Gain</th>${P?'<th>Coupons paid out</th>':''}</tr>`;
+  for(let y=1;y<=R.Y;y++) h+=`<tr${y===R.Y?' class="tot"':''}><td>${YEAR0+y}</td><td>${state.age+y}</td><td>${short(R.inv[y])}</td>${R.split.map(s=>`<td>${short(R.seg[s.k][y])}</td>`).join('')}<td><b>${short(R.total[y])}</b></td><td class="g">${short(R.total[y]-R.inv[y])}</td>${P?`<td>${short(R.pay[y])}</td>`:''}</tr>`;
+  const T=exitTax(R),ncol=6+R.split.length+(P?1:0);
   if(R.put&&TAX) h+=`<tr class="taxrow"><td colspan="${ncol}">If fully exited in ${YEAR0+R.Y}: gain <b class="up">${short(T.gain)}</b>, ${short(T.exempt)} exempt, tax <b class="tx">${short(T.tax)}</b>, in hand after tax <b>${short(T.net)}</b></td></tr>`;
   $('ytable').innerHTML=h;
 }
@@ -1212,7 +1215,7 @@ function buildXlsx(){
     [txt('Bond coupons paid out over the plan (₹)'),num(R.paid,T('bond','paid'))],
     ...(TAX?[[txt('Long-term capital gains tax on complete exit (% of gain)'),pc(+state.tax||0)],
     [txt('Gain if fully exited at end of plan (₹)'),num(R.fv-R.put,'B19-B18')],
-    [txt('Tax on complete exit (₹)'),num(exitTax(R).tax,`'Portfolio summary'!${col(([5,7,10].includes(Y)?7:8)+3)}${5+SEGS.length}`)],
+    [txt('Tax on complete exit (₹)'),num(exitTax(R).tax,`'Portfolio summary'!${col(([5,7,10].includes(Y)?7:8)+3)}${5+SEGS.length+1}`)],
     [txt('In hand after tax (₹)'),num(exitTax(R).net,'B19-B28')],
     [txt('Yearly exemption on gains (₹)'),num(exitTax(R).E)],
     [txt('Income slab rate for bond interest (%)'),pc(+(state.slab??30)||0)],
@@ -1222,26 +1225,32 @@ function buildXlsx(){
   const wsS=X.utils.aoa_to_sheet(s1);wsS['!cols']=[{wch:62},{wch:24}];
 
   /* ---- Portfolio summary ---- */
+  // Mutual funds appear as two lines here and in Year by year: lumpsum and SIP (split by the Type column of the Mutual Funds sheet)
+  const XS=SEGS.flatMap(s=>s.k==='mf'?[Object.assign({},s,{k:'mflump',name:'Mutual Funds',mfType:'lump'}),Object.assign({},s,{k:'mfsip',name:'SIP Investments',ci:2,mfType:'sip'})]:[s]);
+  const cnd=s=>s.mfType==='sip'?'"Monthly SIP"':'"<>Monthly SIP"',eq=s=>s.mfType==='sip'?'="Monthly SIP"':'<>"Monthly SIP"';
+  const XR=(s,c)=>s.mfType?`SUMIF(${rng(info.mf,'C')},${cnd(s)},${rng(info.mf,info.mf[c])})`:T(s.k,c);
+  const XRet=s=>s.mfType?`IF(${XR(s,'inv')}=0,0,SUMPRODUCT((${rng(info.mf,'C')}${eq(s)})*${rng(info.mf,'G')}*${rng(info.mf,'F')})/${XR(s,'inv')})`:T(s.k,'ret');
+  const XY=(s,k)=>s.mfType?`SUMIF(${rng(info.mf,'C')},${cnd(s)},${rng(info.mf,info.mf.yc(k))})`:`${ref(s.name)}${info[s.k].yc(k)}${info[s.k].tot}`;
   const S=summary(),extra=![5,7,10].includes(Y);
   const ps=[[txt('Portfolio summary')],[txt('Every figure is a formula linked to the segment sheets.')],[],
     [txt('Investment category'),txt('Amount invested over plan (₹)'),txt('Allocation'),txt('Assumed return (% p.a.)'),...[5,7,10].map(h=>txt(`Value after ${h} years, ${YEAR0+h} (₹)${h>Y?' *':''}`)),...(extra?[txt(`Value at end of plan, ${YEAR0+Y} (₹)`)]:[])]];
-  const pf=5,pl=pf+segK.length-1,pt=pl+1,R10=compute(HX);
-  SEGS.forEach((s,i)=>{const r=pf+i,inv=R.segInv[s.k][Y];
-    ps.push([txt(s.name),num(inv,T(s.k,'inv')),num(R.put?inv/R.put:0,`IF($B$${pt}=0,0,B${r}/$B$${pt})`,'0.0%'),pc(R.segRet[s.k]||0,T(s.k,'ret')),
-      num(R10.seg[s.k][5],T(s.k,'y5')),num(R10.seg[s.k][7],T(s.k,'y7')),num(R10.seg[s.k][10],T(s.k,'y10')),...(extra?[num(R.seg[s.k][Y],T(s.k,'end'))]:[])])});
+  const pf=5,pl=pf+XS.length-1,pt=pl+1,R10=compute(HX);
+  XS.forEach((s,i)=>{const r=pf+i,inv=R.segInv[s.k][Y];
+    ps.push([txt(s.name),num(inv,XR(s,'inv')),num(R.put?inv/R.put:0,`IF($B$${pt}=0,0,B${r}/$B$${pt})`,'0.0%'),pc(R.segRet[s.k]||0,XRet(s)),
+      num(R10.seg[s.k][5],XR(s,'y5')),num(R10.seg[s.k][7],XR(s,'y7')),num(R10.seg[s.k][10],XR(s,'y10')),...(extra?[num(R.seg[s.k][Y],XR(s,'end'))]:[])])});
   ps.push([txt('Total'),num(R.put,`SUM(B${pf}:B${pl})`),num(R.put?1:0,`SUM(C${pf}:C${pl})`,'0.0%'),pc(R.wret,`IF(B${pt}=0,0,SUMPRODUCT(B${pf}:B${pl},D${pf}:D${pl})/B${pt})`),
     ...['E','F','G',...(extra?['H']:[])].map((L,j)=>num([R10.total[5],R10.total[7],R10.total[10],R.total[Y]][j],`SUM(${L}${pf}:${L}${pl})`))]);
   // tax on complete exit, per category (rate from Summary!B26)
-  const tc0=extra?8:7,TX=exitTax(R);
+  const tc0=extra?8:7,TX=exitTax(R,XS);
   // exemption (Summary!B30) is shared across categories in proportion to their gains
   if(TAX){const g_=`$${col(tc0)}$${pf}:$${col(tc0)}$${pl}`,s_=`$${col(tc0+1)}$${pf}:$${col(tc0+1)}$${pl}`;
   const CGP=`SUMPRODUCT((${g_}-${s_}>0)*(${g_}-${s_}))`,PF=`IF(${CGP}=0,0,MAX(0,1-Summary!$B$30/${CGP}))`;
   const bInt=`SUMIF(${rng(info.bond,'C')},"Reinvest in MFs",${rng(info.bond,'H')})*${S_Y}`;
   ps[3].push(txt(`Gain at end of plan (₹)`),txt('Bond interest taxed at slab (₹)'),txt('Capital gain taxable after exemption (₹)'),txt('Tax on complete exit (₹)'),txt('In hand after tax (₹)'));
-  SEGS.forEach((s,i)=>{const r=pf+i,row=TX.rows.find(x=>x.s===s)||{gain:R.seg[s.k][Y]-R.segInv[s.k][Y],slabI:0,taxable:0,tax:0};
-    ps[4+i].push(num(row.gain,`${T(s.k,'end')}-B${r}`),num(row.slabI,s.k==='bond'?`MAX(0,MIN(${col(tc0)}${r},${bInt}))`:null),
-      num(row.taxable,`MAX(0,${col(tc0)}${r}-${col(tc0+1)}${r})*${PF}`),num(row.tax,`${col(tc0+2)}${r}*Summary!$B$26/100+${col(tc0+1)}${r}*Summary!$B$31/100`),num(R.seg[s.k][Y]-row.tax,`${T(s.k,'end')}-${col(tc0+3)}${r}`))});
-  ps[4+SEGS.length].push(...[0,1,2,3,4].map(j=>num([TX.gain,TX.slabI,TX.taxable,TX.tax,TX.net][j],`SUM(${col(tc0+j)}${pf}:${col(tc0+j)}${pl})`)));}
+  XS.forEach((s,i)=>{const r=pf+i,row=TX.rows.find(x=>x.s.k===s.k)||{gain:R.seg[s.k][Y]-R.segInv[s.k][Y],slabI:0,taxable:0,tax:0};
+    ps[4+i].push(num(row.gain,`${XR(s,'end')}-B${r}`),num(row.slabI,s.k==='bond'?`MAX(0,MIN(${col(tc0)}${r},${bInt}))`:null),
+      num(row.taxable,`MAX(0,${col(tc0)}${r}-${col(tc0+1)}${r})*${PF}`),num(row.tax,`${col(tc0+2)}${r}*Summary!$B$26/100+${col(tc0+1)}${r}*Summary!$B$31/100`),num(R.seg[s.k][Y]-row.tax,`${XR(s,'end')}-${col(tc0+3)}${r}`))});
+  ps[4+XS.length].push(...[0,1,2,3,4].map(j=>num([TX.gain,TX.slabI,TX.taxable,TX.tax,TX.net][j],`SUM(${col(tc0+j)}${pf}:${col(tc0+j)}${pl})`)));}
   ps.push([],[txt('Amount invested includes every SIP instalment over the plan. Assumed return is weighted by amount.'+(Y<10?` * Beyond the ${Y}-year plan: assumes every investment and SIP carries on as entered.`:'')+' Bond coupons paid out are not included in these values.')]);
   if(TAX) ps.push([txt('Tax: '+TAXNOTE_PDF.replace(/Rs /g,'₹'))]);
   const wsP=X.utils.aoa_to_sheet(ps);wsP['!cols']=[{wch:22},{wch:24},{wch:12},{wch:20},{wch:26},{wch:26},{wch:26},{wch:26},{wch:22},{wch:24},{wch:26},{wch:22},{wch:22}];
@@ -1249,14 +1258,14 @@ function buildXlsx(){
   /* ---- Year by year ---- */
   const invK=(r)=>lumpK.map(k=>{const i=info[k];return `SUMIF(${rng(i,'C')},"<>Monthly SIP",${rng(i,'D')})+SUMPRODUCT((${rng(i,'C')}="Monthly SIP")*${rng(i,'D')}*12*(((1+${rng(i,'E')}/100+1E-9)^A${r}-1)/(${rng(i,'E')}/100+1E-9)))`}).join('+')+`+SUM(${rng(info.bond,'D')})`;
   const yy=[[txt('Year by year')],[txt('Value at the end of each year. Every figure is a formula linked to the segment sheets.')],[],
-    [txt('Years from today'),txt('Year'),txt('Age'),txt('Invested so far (₹)'),...SEGS.map(s=>txt(s.name+' (₹)')),txt('Total value (₹)'),txt('Gain (₹)'),txt('Bond coupons paid out to date (₹)')]];
-  const sc=4,tc=sc+SEGS.length;
+    [txt('Years from today'),txt('Year'),txt('Age'),txt('Invested so far (₹)'),...XS.map(s=>txt(s.name+' (₹)')),txt('Total value (₹)'),txt('Gain (₹)'),txt('Bond coupons paid out to date (₹)')]];
+  const sc=4,tc=sc+XS.length;
   for(let k=1;k<=Y;k++){const r=HR+k;
     yy.push([num(k,null,'0'),num(YEAR0+k,`${S_Y0}+A${r}`,'0'),num(state.age+k,`${S_AGE}+A${r}`,'0'),num(R.inv[k],invK(r)),
-      ...SEGS.map(s=>num(R.seg[s.k][k],`${ref(s.name)}${info[s.k].yc(k)}${info[s.k].tot}`)),
+      ...XS.map(s=>num(R.seg[s.k][k],XY(s,k))),
       num(R.total[k],`SUM(${col(sc)}${r}:${col(tc-1)}${r})`),num(R.total[k]-R.inv[k],`${col(tc)}${r}-D${r}`),
       num(R.pay[k],`A${r}*SUMIF(${rng(info.bond,'C')},"Pay out",${rng(info.bond,'H')})`)]);}
-  const wsY=X.utils.aoa_to_sheet(yy);wsY['!cols']=[{wch:10},{wch:8},{wch:6},{wch:18},...SEGS.map(()=>({wch:17})),{wch:18},{wch:18},{wch:22}];
+  const wsY=X.utils.aoa_to_sheet(yy);wsY['!cols']=[{wch:10},{wch:8},{wch:6},{wch:18},...XS.map(()=>({wch:17})),{wch:18},{wch:18},{wch:22}];
 
   X.utils.book_append_sheet(wb,wsS,'Summary');
   X.utils.book_append_sheet(wb,wsP,'Portfolio summary');
@@ -1365,9 +1374,9 @@ function buildPdf(){
 
   /* ---- Page 3: year by year (landscape so every column fits) ---- */
   doc.addPage('a4','landscape');
-  const P=R.paid>0,q=v=>short(v,''),yb=[];for(let k=1;k<=Y;k++)yb.push([YEAR0+k,state.age+k,q(R.inv[k]),...R.active.map(s=>q(R.seg[s.k][k])),q(R.total[k]),q(R.total[k]-R.inv[k]),...(P?[q(R.pay[k])]:[])]);
-  const gainCol=3+R.active.length+1;
-  doc.autoTable(Object.assign({},base,{startY:34,head:[['Year','Age','Invested so far',...R.active.map(s=>s.name),'Total value','Gain',...(P?['Coupons paid out']:[])]],body:yb,
+  const P=R.paid>0,q=v=>short(v,''),yb=[];for(let k=1;k<=Y;k++)yb.push([YEAR0+k,state.age+k,q(R.inv[k]),...R.split.map(s=>q(R.seg[s.k][k])),q(R.total[k]),q(R.total[k]-R.inv[k]),...(P?[q(R.pay[k])]:[])]);
+  const gainCol=3+R.split.length+1;
+  doc.autoTable(Object.assign({},base,{startY:34,head:[['Year','Age','Invested so far',...R.split.map(s=>s.name),'Total value','Gain',...(P?['Coupons paid out']:[])]],body:yb,
     styles:Object.assign({},base.styles,{halign:'right',minCellWidth:16,cellPadding:{top:2.6,bottom:2.6,left:1.5,right:1.5},fontSize:R.active.length+(P?1:0)>8?7.5:8.5}),columnStyles:{0:{halign:'left',minCellWidth:10},1:{minCellWidth:8}},
     didParseCell:d=>{if(d.section==='head')d.cell.styles.halign=d.column.index?'right':'left';
       if(d.section==='body'){if(d.column.index===gainCol){d.cell.styles.textColor=green;d.cell.styles.fontStyle='bold'}if(d.row.index===Y-1)d.cell.styles.fontStyle='bold'}},
