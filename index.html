@@ -737,7 +737,7 @@ function series(h,Y,bump=0){
 }
 function compute(Yo){
   const Y=Yo||state.years, z=()=>Array(Y+1).fill(0);
-  const R={Y,total:z(),inv:z(),low:z(),high:z(),pay:z(),seg:{},segInv:{},segRet:{},rows:{},lump:0,sip:0,wret:0,cat:{}};
+  const R={Y,total:z(),inv:z(),low:z(),high:z(),pay:z(),seg:{},segInv:{},segRet:{},rows:{},lump:0,sip:0,wret:0,cat:{},catSip:{}};
   SEGS.forEach(s=>{R.seg[s.k]=z();R.segInv[s.k]=z()});
   let wsum=0;
   for(const h of state.holdings){
@@ -746,7 +746,7 @@ function compute(Yo){
     for(let y=0;y<=Y;y++){R.total[y]+=a.val[y];R.inv[y]+=a.inv[y];R.low[y]+=lo.val[y];R.high[y]+=hi.val[y];R.seg[h.seg][y]+=a.val[y];R.segInv[h.seg][y]+=a.inv[y];R.pay[y]+=a.pay[y]}
     if(h.mode==='lump') R.lump+=+h.amount||0; else R.sip+=+h.amount||0;
     wsum+=a.inv[Y]*(+h.ret||0);R.segRet[h.seg]=(R.segRet[h.seg]||0)+a.inv[Y]*(+h.ret||0);
-    const ck=h.seg+'|'+(h.cat||CAT_DEF[h.seg]);R.cat[ck]=(R.cat[ck]||0)+a.inv[Y];
+    const ck=h.seg+'|'+(h.cat||CAT_DEF[h.seg]);R.cat[ck]=(R.cat[ck]||0)+a.inv[Y];if(h.mode==='sip')R.catSip[ck]=(R.catSip[ck]||0)+a.inv[Y];
   }
   R.fv=R.total[Y];R.put=R.inv[Y];R.paid=R.pay[Y];R.gain=R.fv-R.put;R.wret=R.put?wsum/R.put:0;
   R.active=SEGS.filter(s=>state.holdings.some(h=>h.seg===s.k&&filled(h)));
@@ -975,7 +975,7 @@ function drawAlloc(R){
   const cats=Object.entries(R.cat).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]);
   $('catmix').innerHTML=`<div class="bar-lab" style="margin-top:0"><span>Money invested by category</span><span class="num">${cats.length} categor${cats.length===1?'y':'ies'}</span></div>
    <div class="scroll"><table><tr><th>Category</th><th>Invested</th><th>Share</th></tr>${cats.map(([k,v])=>{const [sk,c]=k.split('|'),si=SEGS.find(x=>x.k===sk).ci-1;
-     return `<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${si+1})"></i>${esc(c)}</span></td><td>${short(v)}</td><td>${(v/R.put*100).toFixed(0)}%</td></tr>`}).join('')}</table></div>`;
+     return `<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${si+1})"></i>${esc(c)}</span>${(()=>{const sp=R.catSip[k]||0,lp=v-sp;return sp>0&&lp>0?`<div class="subn" style="padding-left:19px">${short(lp)} lumpsum + ${short(sp)} SIP</div>`:''})()}</td><td>${short(v)}</td><td>${(v/R.put*100).toFixed(0)}%</td></tr>`}).join('')}</table></div>`;
 }
 function pieSlices(rows,tot){let a=-Math.PI/2;return rows.filter(r=>r.inv>0).map(r=>{const sw=r.inv/tot*Math.PI*2,o={r,a0:a,a1:a+sw};a+=sw;return o})}
 function drawSummary(){
