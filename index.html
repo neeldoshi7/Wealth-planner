@@ -619,14 +619,13 @@ td.g{color:var(--green);font-weight:600}
 "use strict";
 /* ---------- definitions ---------- */
 const SEGS=[
- {k:'mf', name:'Mutual Funds', desc:'One-time investments in mutual fund schemes', mode:'lump', ret:12, risk:5, add:'Add mutual fund', ph:'Fund name'},
- {k:'sip',name:'SIP Investments', desc:'Monthly instalments, with an optional yearly step-up', mode:'sip', ret:12, risk:5, add:'Add SIP', ph:'Fund name'},
- {k:'sif',name:'SIF', desc:'Specialised Investment Funds', mode:'lump', ret:13, risk:5, add:'Add SIF', ph:'SIF strategy name'},
- {k:'pms',name:'PMS', desc:'Portfolio Management Services', mode:'lump', ret:15, risk:5, add:'Add PMS', ph:'PMS name'},
- {k:'aif',name:'AIF', desc:'Alternative Investment Funds', mode:'lump', ret:15, risk:5, add:'Add AIF', ph:'AIF name'},
- {k:'pe', name:'Private Equity', desc:'Unlisted and pre-IPO investments', mode:'lump', ret:18, risk:5, add:'Add private equity', ph:'Company or fund name'},
- {k:'bond',name:'Bonds', desc:'Government, corporate and tax-free bonds, NCDs', mode:'lump', ret:8, risk:1, add:'Add bond', ph:'Bond name or issuer', bond:true},
- {k:'gift',name:'GIFT City Funds', desc:'Funds and strategies set up in GIFT City IFSC', mode:'lump', ret:11, add:'Add GIFT City fund', ph:'Fund name'}
+ {k:'mf', name:'Mutual Funds', desc:'Lumpsum and monthly SIP investments in mutual fund schemes', mode:'lump', ret:12, risk:5, add:'Add mutual fund', ph:'Fund name', ci:1},
+ {k:'sif',name:'SIF', desc:'Specialised Investment Funds', mode:'lump', ret:13, risk:5, add:'Add SIF', ph:'SIF strategy name', ci:3},
+ {k:'pms',name:'PMS', desc:'Portfolio Management Services', mode:'lump', ret:15, risk:5, add:'Add PMS', ph:'PMS name', ci:4},
+ {k:'aif',name:'AIF', desc:'Alternative Investment Funds', mode:'lump', ret:15, risk:5, add:'Add AIF', ph:'AIF name', ci:5},
+ {k:'pe', name:'Private Equity', desc:'Unlisted and pre-IPO investments', mode:'lump', ret:18, risk:5, add:'Add private equity', ph:'Company or fund name', ci:6},
+ {k:'bond',name:'Bonds', desc:'Government, corporate and tax-free bonds, NCDs', mode:'lump', ret:8, risk:1, add:'Add bond', ph:'Bond name or issuer', bond:true, ci:7},
+ {k:'gift',name:'GIFT City Funds', desc:'Funds and strategies set up in GIFT City IFSC', mode:'lump', ret:11, add:'Add GIFT City fund', ph:'Fund name', ci:8}
 ];
 const SEG_HEX=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300','#6250d6','#e34948'];
 const MF_CATS=[
@@ -646,7 +645,7 @@ const CATS={
  bond:[['Bond type',['Government Securities (G-Sec)','State Development Loans (SDL)','Treasury Bills','RBI Floating Rate Savings Bonds','PSU Bonds','Corporate Bonds (AAA)','Corporate Bonds (AA and below)','Tax-Free Bonds','54EC Capital Gain Bonds','NCDs','Perpetual / AT1 Bonds','Sovereign Gold Bonds']]]
 };
 const CAT_DEF={mf:'Flexi Cap Fund',sip:'Flexi Cap Fund',sif:'Equity Long-Short Fund',pms:'Multi Cap / Flexi Cap',aif:'Category III (Long-Short)',pe:'Pre-IPO',bond:'PSU Bonds',gift:'Global / US Equity Feeder Fund'};
-const catLabel=k=>k==='mf'||k==='sip'?'Fund category':'Category';
+const catLabel=k=>k==='mf'?'Fund category':'Category';
 function catSelect(h){
   const groups=CATS[h.seg],flat=groups.flatMap(g=>g[1]),cur=h.cat||CAT_DEF[h.seg];
   const extra=flat.includes(cur)?'':`<option selected>${esc(cur)}</option>`;
@@ -673,7 +672,7 @@ function sample(){
   const add=(k,o)=>state.holdings.push(newHolding(k,o));
   add('mf',{name:'Large & Mid Cap Fund (sample)',cat:'Large & Mid Cap Fund',amount:1500000,ret:12});
   add('mf',{name:'Balanced Advantage Fund (sample)',cat:'Balanced Advantage / Dynamic Asset Allocation',amount:1000000,ret:10});
-  add('sip',{name:'Flexi Cap Fund SIP (sample)',cat:'Flexi Cap Fund',amount:50000,step:10,ret:12});
+  add('mf',{name:'Flexi Cap Fund SIP (sample)',cat:'Flexi Cap Fund',mode:'sip',amount:50000,step:10,ret:12});
   add('sif',{name:'Equity Long-Short SIF (sample)',cat:'Equity Long-Short Fund',amount:1000000,ret:12.5});
   add('pms',{name:'Multicap PMS (sample)',cat:'Multi Cap / Flexi Cap',amount:5000000,ret:15});
   add('aif',{name:'Category III Long-Short AIF (sample)',cat:'Category III (Long-Short)',amount:10000000,ret:14});
@@ -705,7 +704,7 @@ function parseAmt(s){
 /* ---------- maths ---------- */
 // Returns value and cumulative amount invested at the end of each year 0..Y for one holding.
 const filled=h=>(+h.amount||0)>0;
-const mfTargets=()=>state.holdings.filter(x=>(x.seg==='mf'||x.seg==='sip')&&filled(x));
+const mfTargets=()=>state.holdings.filter(x=>x.seg==='mf'&&filled(x));
 function series(h,Y,bump=0){
   const r=Math.max(0,(+h.ret||0)+bump)/100, A=+h.amount||0, val=[],inv=[],pay=[],cmf=[];
   if(isBond(h)){
@@ -800,7 +799,7 @@ function rowHTML(h){
   if(isBond(h)) return bondRowHTML(h);
   const id=h.id,sip=h.mode==='sip';
   return `<div class="row" data-id="${id}">
-   <div><span class="lab">Name</span><input type="text" id="${id}-name" data-f="name" value="${esc(h.name)}" placeholder="${esc(SEGS.find(s=>s.k===h.seg).ph)}" autocomplete="off">${h.seg==='mf'?`<div class="tosip" id="${id}-tosip">${sipTwin(h)?'<span class="in-sip">✓ Also in SIP</span>':`<button type="button" class="mini" data-tosip="${id}">+ Also invest as SIP</button>`}</div>`:''}</div>
+   <div><span class="lab">Name</span><input type="text" id="${id}-name" data-f="name" value="${esc(h.name)}" placeholder="${esc(SEGS.find(s=>s.k===h.seg).ph)}" autocomplete="off">${h.seg==='mf'&&!sip?`<div class="tosip" id="${id}-tosip">${sipTwin(h)?'<span class="in-sip">✓ Also in SIP</span>':`<button type="button" class="mini" data-tosip="${id}">+ Also invest as SIP</button>`}</div>`:''}</div>
    <div><span class="lab">${catLabel(h.seg)}</span>${catSelect(h)}</div>
    <div><span class="lab">Type</span><select id="${id}-mode" data-f="mode"><option value="lump"${sip?'':' selected'}>Lumpsum</option><option value="sip"${sip?' selected':''}>Monthly SIP</option></select></div>
    <div><span class="lab">Amount (₹)</span><input class="r" type="text" inputmode="decimal" id="${id}-amount" data-f="amount" value="${h.amount?nf.format(h.amount):''}" placeholder="0"><div class="hint" id="${id}-hint"></div></div>
@@ -812,31 +811,31 @@ function rowHTML(h){
 }
 // SIP rows created from a mutual fund keep its name, category and expected return; the monthly amount is left for the advisor.
 const sipKey=h=>(h.name||'').trim().toLowerCase();
-const sipTwin=h=>sipKey(h)&&state.holdings.some(x=>x.seg==='sip'&&sipKey(x)===sipKey(h));
-const copyable=()=>state.holdings.filter(h=>h.seg==='mf'&&sipKey(h)&&!sipTwin(h));
-function copyAllBtn(){const n=copyable().length,named=state.holdings.some(h=>h.seg==='mf'&&sipKey(h));
+const sipTwin=h=>sipKey(h)&&state.holdings.some(x=>x!==h&&x.seg==='mf'&&x.mode==='sip'&&sipKey(x)===sipKey(h));
+const copyable=()=>state.holdings.filter(h=>h.seg==='mf'&&h.mode!=='sip'&&sipKey(h)&&!sipTwin(h));
+function copyAllBtn(){const n=copyable().length,named=state.holdings.some(h=>h.seg==='mf'&&h.mode!=='sip'&&sipKey(h));
   if(!named) return '';
-  return n?`<button class="add copy" type="button" data-copyall="1">⇣ Copy ${n} fund${n>1?'s':''} from Mutual Funds</button>`:`<span class="in-sip" style="align-self:center">✓ All mutual funds are in SIP</span>`}
+  return n?`<button class="add copy" type="button" data-copyall="1">⇣ Add a SIP for ${n} lumpsum fund${n>1?'s':''}</button>`:`<span class="in-sip" style="align-self:center">✓ Every lumpsum fund also has a SIP</span>`}
 function toSip(list){
-  const made=list.map(h=>{const n=newHolding('sip',{name:h.name,cat:h.cat||CAT_DEF.mf,ret:+h.ret||0,amount:0,step:0,mode:'sip'});state.holdings.push(n);return n});
+  const made=list.map(h=>{const n=newHolding('mf',{name:h.name,cat:h.cat||CAT_DEF.mf,ret:+h.ret||0,amount:0,step:0,mode:'sip'});state.holdings.splice(state.holdings.indexOf(h)+1,0,n);return n});
   renderSegments();refresh();
   if(made.length){const f=$(made[0].id+'-amount');f.scrollIntoView({behavior:'smooth',block:'center'});f.focus({preventScroll:true});
-    toast(`${made.length} fund${made.length>1?'s':''} added to SIP Investments. Enter a monthly amount for ${made.length>1?'each':'it'}.`)}
+    toast(`${made.length} fund${made.length>1?'s':''} added as Monthly SIP rows under Mutual Funds. Enter a monthly amount for ${made.length>1?'each':'it'}.`)}
 }
 function syncSipButtons(){
-  state.holdings.filter(h=>h.seg==='mf').forEach(h=>{const el=$(h.id+'-tosip');if(el)el.innerHTML=sipTwin(h)?'<span class="in-sip">✓ Also in SIP</span>':`<button type="button" class="mini" data-tosip="${h.id}">+ Also invest as SIP</button>`});
-  const seg=document.querySelector('[data-add="sip"]');if(seg){const row=seg.parentElement;row.innerHTML=seg.outerHTML+copyAllBtn()}
+  state.holdings.filter(h=>h.seg==='mf'&&h.mode!=='sip').forEach(h=>{const el=$(h.id+'-tosip');if(el)el.innerHTML=sipTwin(h)?'<span class="in-sip">✓ Also in SIP</span>':`<button type="button" class="mini" data-tosip="${h.id}">+ Also invest as SIP</button>`});
+  const seg=document.querySelector('[data-add="mf"]');if(seg){const row=seg.parentElement;row.innerHTML=seg.outerHTML+copyAllBtn()}
 }
 function renderSegments(){
   $('segments').innerHTML=SEGS.map((s,i)=>{
     const hs=state.holdings.filter(h=>h.seg===s.k);
-    return `<div class="seg" style="--c:var(--s${i+1})">
+    return `<div class="seg" style="--c:var(--s${s.ci})">
      <div class="seg-head"><h3>${s.name}</h3><span class="desc">${s.desc}</span><div class="subtotal num" id="sub-${s.k}"></div></div>
      <div class="rows">${hs.length?(s.bond
         ?`<div class="row-h"><span>Name</span><span>Bond type</span><span>Coupon</span><span>Amount (₹)</span><span>Maturity</span><span>Yield</span><span>Projected value</span><span></span></div>`
         :`<div class="row-h"><span>Name</span><span>${catLabel(s.k)}</span><span>Type</span><span>Amount (₹)</span><span>Step-up / yr</span><span>Expected return</span><span>Projected value</span><span></span></div>`)
       +hs.map(rowHTML).join('')+(s.bond?`<div class="seg-note" id="bond-note"></div>`:''):`<div class="none">Nothing added yet.</div>`}</div>
-     <div class="add-row"><button class="add" type="button" data-add="${s.k}">+ ${s.add}</button>${s.k==='sip'?copyAllBtn():''}</div>
+     <div class="add-row"><button class="add" type="button" data-add="${s.k}">+ ${s.add}</button>${s.k==='mf'?copyAllBtn():''}</div>
     </div>`}).join('');
 }
 function refresh(){
@@ -887,7 +886,7 @@ function drawChart(R){
   document.querySelectorAll('[data-cm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cm===mode));
   if(!R.put){$('legend').innerHTML='';box.innerHTML=`<div class="empty">Add an investment below and the growth chart will appear here.</div>`;return}
   if(mode==='growth') return drawGrowth(R);
-  $('legend').innerHTML=R.active.map(s=>`<span><i class="sw" style="background:var(--s${SEGS.indexOf(s)+1})"></i>${s.name}</span>`).join('')
+  $('legend').innerHTML=R.active.map(s=>`<span><i class="sw" style="background:var(--s${(s).ci})"></i>${s.name}</span>`).join('')
     +`<span><i class="sw dash"></i>Amount invested</span><span><i class="sw dot"></i>Range at ±${state.spread}% return</span>`;
   const W=920,H=380,L=64,Rm=18,T=14,B=46,pw=W-L-Rm,ph=H-T-B;
   const max=niceMax(Math.max(R.high[Y],R.total[Y])),x=y=>L+pw*y/Y,yy=v=>T+ph*(1-v/max);
@@ -900,7 +899,7 @@ function drawChart(R){
   R.active.forEach(s=>{
     const lo=cum.slice(),v=R.seg[s.k];for(let y=0;y<=Y;y++)cum[y]+=v[y];
     let d='M'+cum.map((c,y)=>`${x(y).toFixed(1)},${yy(c).toFixed(1)}`).join('L')+'L'+lo.map((c,y)=>`${x(y).toFixed(1)},${yy(c).toFixed(1)}`).reverse().join('L')+'Z';
-    g+=`<path d="${d}" fill="var(--s${SEGS.indexOf(s)+1})" stroke="var(--surface)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    g+=`<path d="${d}" fill="var(--s${(s).ci})" stroke="var(--surface)" stroke-width="1.5" stroke-linejoin="round"/>`;
   });
   const line=a=>a.map((c,y)=>`${x(y).toFixed(1)},${yy(c).toFixed(1)}`).join(' ');
   g+=`<polyline points="${line(R.high)}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="1.5 5" stroke-linecap="round"/>`;
@@ -913,7 +912,7 @@ function drawChart(R){
   const move=e=>{
     const b=svg.getBoundingClientRect(),px=(e.clientX-b.left)/b.width*W,y=clamp(Math.round((px-L)/pw*Y),0,Y);
     xh.setAttribute('x1',x(y));xh.setAttribute('x2',x(y));xh.setAttribute('visibility','visible');
-    tip.innerHTML=`<h4>${YEAR0+y} · age ${state.age+y}</h4>`+R.active.slice().reverse().map(s=>`<div class="r"><span><i class="sw" style="background:var(--s${SEGS.indexOf(s)+1})"></i>${s.name}</span><span class="num">${short(R.seg[s.k][y])}</span></div>`).join('')
+    tip.innerHTML=`<h4>${YEAR0+y} · age ${state.age+y}</h4>`+R.active.slice().reverse().map(s=>`<div class="r"><span><i class="sw" style="background:var(--s${(s).ci})"></i>${s.name}</span><span class="num">${short(R.seg[s.k][y])}</span></div>`).join('')
       +`<div class="r t"><span>Total value</span><span class="num">${short(R.total[y])}</span></div><div class="r"><span>Invested so far</span><span class="num">${short(R.inv[y])}</span></div>`+(R.paid>0?`<div class="r"><span>Coupons paid out so far</span><span class="num">${short(R.pay[y])}</span></div>`:'');
     tip.hidden=false;placeTip(tip,x(y)/W);
   };
@@ -969,13 +968,13 @@ function drawGrowth(R){
 function drawAlloc(R){
   const Y=R.Y;
   if(!R.put){$('alloc').innerHTML=$('catmix').innerHTML=`<div class="empty">Nothing to show yet.</div>`;return}
-  const bar=(get,tot)=>`<div class="bar">${R.active.map(s=>`<i style="flex:0 0 calc(${(get(s)/tot*100).toFixed(2)}% - 2px);background:var(--s${SEGS.indexOf(s)+1})" title="${s.name}: ${(get(s)/tot*100).toFixed(0)}%"></i>`).join('')}</div>`;
+  const bar=(get,tot)=>`<div class="bar">${R.active.map(s=>`<i style="flex:0 0 calc(${(get(s)/tot*100).toFixed(2)}% - 2px);background:var(--s${(s).ci})" title="${s.name}: ${(get(s)/tot*100).toFixed(0)}%"></i>`).join('')}</div>`;
   $('alloc').innerHTML=`<div class="bar-lab" style="margin-top:0"><span>Amount invested</span><span class="num">${short(R.put)}</span></div>${bar(s=>R.segInv[s.k][Y],R.put)}
    <div class="bar-lab"><span>Value in ${YEAR0+Y}</span><span class="num">${short(R.fv)}</span></div>${bar(s=>R.seg[s.k][Y],R.fv)}
-   <div class="scroll" style="margin-top:12px"><table><tr><th>Segment</th><th>Invested</th><th>Value in ${YEAR0+Y}</th><th>Share then</th></tr>${R.active.map(s=>`<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${SEGS.indexOf(s)+1})"></i>${s.name}</span></td><td>${short(R.segInv[s.k][Y])}</td><td>${short(R.seg[s.k][Y])}</td><td>${(R.seg[s.k][Y]/R.fv*100).toFixed(0)}%</td></tr>`).join('')}</table></div>`;
+   <div class="scroll" style="margin-top:12px"><table><tr><th>Segment</th><th>Invested</th><th>Value in ${YEAR0+Y}</th><th>Share then</th></tr>${R.active.map(s=>`<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${(s).ci})"></i>${s.name}</span></td><td>${short(R.segInv[s.k][Y])}</td><td>${short(R.seg[s.k][Y])}</td><td>${(R.seg[s.k][Y]/R.fv*100).toFixed(0)}%</td></tr>`).join('')}</table></div>`;
   const cats=Object.entries(R.cat).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]);
   $('catmix').innerHTML=`<div class="bar-lab" style="margin-top:0"><span>Money invested by category</span><span class="num">${cats.length} categor${cats.length===1?'y':'ies'}</span></div>
-   <div class="scroll"><table><tr><th>Category</th><th>Invested</th><th>Share</th></tr>${cats.map(([k,v])=>{const [sk,c]=k.split('|'),si=SEGS.findIndex(x=>x.k===sk);
+   <div class="scroll"><table><tr><th>Category</th><th>Invested</th><th>Share</th></tr>${cats.map(([k,v])=>{const [sk,c]=k.split('|'),si=SEGS.find(x=>x.k===sk).ci-1;
      return `<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${si+1})"></i>${esc(c)}</span></td><td>${short(v)}</td><td>${(v/R.put*100).toFixed(0)}%</td></tr>`}).join('')}</table></div>`;
 }
 function pieSlices(rows,tot){let a=-Math.PI/2;return rows.filter(r=>r.inv>0).map(r=>{const sw=r.inv/tot*Math.PI*2,o={r,a0:a,a1:a+sw};a+=sw;return o})}
@@ -984,15 +983,15 @@ function drawSummary(){
   $('sum-sub').textContent=`Built from everything above. Values after ${H.join(', ')} years.`;
   if(!S.tot.inv){$('pie').innerHTML='';$('sumtable').innerHTML=`<div class="empty">Add an investment to see the summary.</div>`;$('sum-note').textContent='';return}
   const C=150,Rr=140,sl=pieSlices(S.rows,S.tot.inv);
-  const arc=o=>{if(o.a1-o.a0>=Math.PI*2-1e-6)return `<circle cx="${C}" cy="${C}" r="${Rr}" fill="var(--s${SEGS.indexOf(o.r.s)+1})"/>`;
+  const arc=o=>{if(o.a1-o.a0>=Math.PI*2-1e-6)return `<circle cx="${C}" cy="${C}" r="${Rr}" fill="var(--s${(o.r.s).ci})"/>`;
     const p=(a)=>`${(C+Rr*Math.cos(a)).toFixed(2)},${(C+Rr*Math.sin(a)).toFixed(2)}`;
-    return `<path d="M${C},${C}L${p(o.a0)}A${Rr},${Rr} 0 ${o.a1-o.a0>Math.PI?1:0} 1 ${p(o.a1)}Z" fill="var(--s${SEGS.indexOf(o.r.s)+1})" stroke="var(--surface)" stroke-width="2.5" stroke-linejoin="round"><title>${o.r.s.name}: ${o.r.pct.toFixed(1)}%</title></path>`};
+    return `<path d="M${C},${C}L${p(o.a0)}A${Rr},${Rr} 0 ${o.a1-o.a0>Math.PI?1:0} 1 ${p(o.a1)}Z" fill="var(--s${(o.r.s).ci})" stroke="var(--surface)" stroke-width="2.5" stroke-linejoin="round"><title>${o.r.s.name}: ${o.r.pct.toFixed(1)}%</title></path>`};
   const lab=o=>{if(o.r.pct<5)return '';const m=(o.a0+o.a1)/2,x=C+Rr*.62*Math.cos(m),y=C+Rr*.62*Math.sin(m);
     return `<text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" text-anchor="middle" style="font:600 14px var(--body);fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2.5px">${Math.round(o.r.pct)}%</text>`};
   $('pie').innerHTML=`<svg viewBox="0 0 300 300" role="img" aria-label="Allocation of money invested by segment. The table beside it gives the same figures.">${sl.map(arc).join('')}${sl.map(lab).join('')}</svg>`;
   const hd=H.map(h=>`<th>After ${h} yrs${h>Y?'*':''}<br><span style="font-weight:400">${YEAR0+h}</span></th>`).join('');
   $('sumtable').innerHTML=`<table><tr><th>Investment category</th><th>Amount invested</th><th>Allocation</th><th>Assumed return</th>${hd}</tr>
-   ${S.rows.map(r=>`<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${SEGS.indexOf(r.s)+1})"></i>${r.s.name}</span></td><td>${short(r.inv)}</td><td>${r.pct.toFixed(1)}%</td><td style="color:var(--gold);font-weight:600">${r.ret.toFixed(1)}%</td>${r.vals.map(v=>`<td class="g">${short(v)}</td>`).join('')}</tr>`).join('')}
+   ${S.rows.map(r=>`<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${(r.s).ci})"></i>${r.s.name}</span></td><td>${short(r.inv)}</td><td>${r.pct.toFixed(1)}%</td><td style="color:var(--gold);font-weight:600">${r.ret.toFixed(1)}%</td>${r.vals.map(v=>`<td class="g">${short(v)}</td>`).join('')}</tr>`).join('')}
    <tr class="tot"><td>Total</td><td>${short(S.tot.inv)}</td><td>100%</td><td>${S.tot.ret.toFixed(1)}%</td>${S.tot.vals.map(v=>`<td class="g">${short(v)}</td>`).join('')}</tr></table>`;
   $('sum-note').textContent=`Amount invested is the total put in over the ${Y}-year plan, including every SIP instalment. Assumed return is the average of the expected returns entered, weighted by amount.`
     +(S.beyond?` * Beyond the ${Y}-year plan: assumes every investment and SIP carries on as entered.`:'')
@@ -1015,7 +1014,7 @@ function drawTax(R){
   $('tax-sub').textContent=`If everything is sold in ${end}, at the end of the plan. ${short(T.exempt)} of the capital gain is exempt.`;
   if(!R.put){$('taxtable').innerHTML='<div class="empty">Add an investment to see the tax.</div>';return}
   $('taxtable').innerHTML=`<table><tr><th>Investment category</th><th>Amount invested</th><th>Value in ${end}</th><th>Gain</th><th>Bond interest at ${T.slab}% slab</th><th>Capital gain taxable after exemption</th><th>Tax</th><th>In hand after tax</th></tr>
-   ${T.rows.map(r=>`<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${SEGS.indexOf(r.s)+1})"></i>${r.s.name}</span></td><td>${short(r.inv)}</td><td>${short(r.val)}</td><td class="g">${short(r.gain)}</td><td>${r.slabI?short(r.slabI):'–'}</td><td>${short(r.taxable)}</td><td class="tx">${short(r.tax)}</td><td><b>${short(r.val-r.tax)}</b></td></tr>`).join('')}
+   ${T.rows.map(r=>`<tr><td><span class="name-cell"><i class="sw" style="background:var(--s${(r.s).ci})"></i>${r.s.name}</span></td><td>${short(r.inv)}</td><td>${short(r.val)}</td><td class="g">${short(r.gain)}</td><td>${r.slabI?short(r.slabI):'–'}</td><td>${short(r.taxable)}</td><td class="tx">${short(r.tax)}</td><td><b>${short(r.val-r.tax)}</b></td></tr>`).join('')}
    <tr class="tot"><td>Total</td><td>${short(T.inv)}</td><td>${short(T.val)}</td><td class="g">${short(T.gain)}</td><td>${T.slabI?short(T.slabI):'–'}</td><td>${short(T.taxable)}</td><td class="tx">${short(T.tax)}</td><td>${short(T.net)}</td></tr>
    ${T.coup>0?`<tr><td colspan="3">Bond coupons paid out over the plan</td><td class="g">${short(T.coup)}</td><td>${short(T.coup)}</td><td>–</td><td class="tx">${short(T.coupTax)}</td><td><b>${short(T.coup-T.coupTax)}</b></td></tr>`:''}</table>`;
 }
@@ -1154,13 +1153,13 @@ function buildXlsx(){
 
   /* ---- bonds sheet ---- */
   (function(){
-    const s=SEGS.find(x=>x.bond),hs=state.holdings.filter(isBond),Y0C=16,mf=info.mf,sp=info.sip;
-    const nF=`(COUNTIF(${rng(mf,'D')},">0")+COUNTIF(${rng(sp,'D')},">0"))`;
+    const s=SEGS.find(x=>x.bond),hs=state.holdings.filter(isBond),Y0C=16,mf=info.mf;
+    const nF=`COUNTIF(${rng(mf,'D')},">0")`;
     const part=(i,op,K)=>`SUMPRODUCT((${rng(i,'D')}>0)*(((1+(${rng(i,'F')}${op})/100+1E-12)^(${K})-1)/((${rng(i,'F')}${op})/100+1E-12)))`;
     const fb=(op,K)=>`(((1+(${S_FB}${op})/100)^(${K})-1)/((${S_FB}${op})/100+1E-12))`;
-    const bondF=(r,op,K)=>`IF(C${r}="Pay out",D${r},D${r}+H${r}*IF(${nF}=0,${fb(op,K)},(${part(mf,op,K)}+${part(sp,op,K)})/${nF}))`;
+    const bondF=(r,op,K)=>`IF(C${r}="Pay out",D${r},D${r}+H${r}*IF(${nF}=0,${fb(op,K)},${part(mf,op,K)}/${nF}))`;
     const head=['Name','Bond type','Coupon (Reinvest in MFs or Pay out)','Amount (₹)','Maturity (years)','Matures in','Yield (% p.a.)','Coupon per year (₹)','Amount invested (₹)','Value at end of plan (₹)','Coupons paid out over plan (₹)','Value if returns are lower (₹)','Value if returns are higher (₹)','Value after 5 years (₹)','Value after 7 years (₹)','Value after 10 years (₹)'];
-    const aoa=[[txt('Bonds: investments and projections')],[txt('Coupons are paid yearly at the yield. Reinvested coupons are split equally across the mutual funds and SIPs with an amount, at each fund\'s expected return. On maturity the amount is assumed to go into a similar bond at the same yield until the end of the plan.')],[],
+    const aoa=[[txt('Bonds: investments and projections')],[txt('Coupons are paid yearly at the yield. Reinvested coupons are split equally across the mutual funds with an amount (lumpsum and SIP), at each fund\'s expected return. On maturity the amount is assumed to go into a similar bond at the same yield until the end of the plan.')],[],
       [...head.map(txt),...Array.from({length:Y},(_,j)=>({t:'n',v:j+1,z:'"Value after year "0'}))]];
     const n=hs.length+SPARE,first=FR,last=FR+n-1,tot=last+1,sum=Array(Y0C+Y).fill(0);let rw=0;
     for(let i=0;i<n;i++){
@@ -1263,7 +1262,7 @@ function pieImage(S){
   // Pie drawn on a canvas so it can be placed in the PDF as an image.
   const px=900,c=document.createElement('canvas');c.width=c.height=px;const g=c.getContext('2d'),C=px/2,Rr=px*.46;
   g.fillStyle='#fff';g.fillRect(0,0,px,px);
-  pieSlices(S.rows,S.tot.inv).forEach(o=>{g.beginPath();g.moveTo(C,C);g.arc(C,C,Rr,o.a0,o.a1);g.closePath();g.fillStyle=SEG_HEX[SEGS.indexOf(o.r.s)];g.fill();
+  pieSlices(S.rows,S.tot.inv).forEach(o=>{g.beginPath();g.moveTo(C,C);g.arc(C,C,Rr,o.a0,o.a1);g.closePath();g.fillStyle=SEG_HEX[(o.r.s).ci-1];g.fill();
     g.lineWidth=7;g.strokeStyle='#fff';g.lineJoin='round';g.stroke()});
   pieSlices(S.rows,S.tot.inv).forEach(o=>{if(o.r.pct<5)return;const m=(o.a0+o.a1)/2;g.font='600 44px Helvetica, Arial, sans-serif';g.textAlign='center';g.textBaseline='middle';
     g.lineWidth=6;g.strokeStyle='rgba(0,0,0,.35)';const t=Math.round(o.r.pct)+'%',x=C+Rr*.62*Math.cos(m),y=C+Rr*.62*Math.sin(m);g.strokeText(t,x,y);g.fillStyle='#fff';g.fillText(t,x,y)});
@@ -1376,7 +1375,7 @@ function buildPdf(){
     const pd=72;doc.addImage(pieImage(S),'PNG',M,34,pd,pd);
     // legend beside the pie
     let ly=40;doc.setFontSize(9);
-    S.rows.forEach(r=>{doc.setFillColor(...rgb(SEG_HEX[SEGS.indexOf(r.s)]));doc.rect(M+pd+10,ly-2.8,3.2,3.2,'F');
+    S.rows.forEach(r=>{doc.setFillColor(...rgb(SEG_HEX[(r.s).ci-1]));doc.rect(M+pd+10,ly-2.8,3.2,3.2,'F');
       doc.setFont('helvetica','normal');doc.setTextColor(...ink);doc.text(r.s.name,M+pd+16,ly);
       doc.setFont('helvetica','bold');doc.text(r.pct.toFixed(1)+'%',PW-M-28,ly,{align:'right'});
       doc.setFont('helvetica','normal');doc.setTextColor(...mut);doc.text(rs(r.inv),PW-M,ly,{align:'right'});ly+=7.5});
@@ -1393,7 +1392,7 @@ function buildPdf(){
     doc.autoTable(Object.assign({},base,{startY:by,head:[['Investment category','Amount invested','Allocation','Assumed return',...S.H.map(h=>`After ${h} yrs${h>Y?' *':''}`)]],body:hb,
       styles:Object.assign({},base.styles,{halign:'right',fillColor:[255,255,255],cellPadding:{top:2.6,bottom:2.6,left:2,right:2}}),columnStyles:{0:{halign:'left',cellWidth:36},3:{textColor:gold,fontStyle:'bold'}},
       didParseCell:d=>{if(d.section==='head')d.cell.styles.halign=d.column.index?'right':'left';if(d.section==='body'&&d.column.index>=4)d.cell.styles.textColor=green},
-      didDrawCell:d=>{if(d.section==='body'&&d.column.index===0&&d.row.index<S.rows.length){doc.setFillColor(...rgb(SEG_HEX[SEGS.indexOf(S.rows[d.row.index].s)]));doc.rect(d.cell.x-2.5,d.cell.y+d.cell.height/2-1.3,2.6,2.6,'F');doc.setFillColor(255,255,255)}},
+      didDrawCell:d=>{if(d.section==='body'&&d.column.index===0&&d.row.index<S.rows.length){doc.setFillColor(...rgb(SEG_HEX[(S.rows[d.row.index].s).ci-1]));doc.rect(d.cell.x-2.5,d.cell.y+d.cell.height/2-1.3,2.6,2.6,'F');doc.setFillColor(255,255,255)}},
       margin:Object.assign({},base.margin,{left:M+3}),
       didDrawPage:()=>{}}));
     const note=`Amount invested is the total put in over the ${Y}-year plan, including every SIP instalment. Allocation is each category's share of that amount. Assumed return is the average of the expected returns entered, weighted by amount.`
@@ -1429,7 +1428,7 @@ function persist(){}
 function start(saved){
   let s=saved&&saved.holdings?saved:null;
   if(s&&Array.isArray(s.holdings)) state=Object.assign(blank(),s);
-  state.holdings.forEach(h=>{if(!h.cat)h.cat=CAT_DEF[h.seg];if(isBond(h)){if(!h.coupon)h.coupon='reinvest';if(!(+h.mat>0))h.mat=5}});
+  state.holdings.forEach(h=>{if(h.seg==='sip'){h.seg='mf';h.mode='sip'}if(!h.cat)h.cat=CAT_DEF[h.seg];if(isBond(h)){if(!h.coupon)h.coupon='reinvest';if(!(+h.mat>0))h.mat=5}});
   show();
 }
 try{window.claude?.hot?.snapshot?.(()=>state)}catch(e){}

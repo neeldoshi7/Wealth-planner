@@ -2,7 +2,7 @@
 
 An internal planning tool for advisors, in one page (`index.html`):
 
-- **Plan from investments**: projects a client's portfolio (mutual funds, SIPs, SIF, PMS, AIF, private equity, bonds, GIFT City funds).
+- **Plan from investments**: projects a client's portfolio (mutual funds as lumpsum or SIP, SIF, PMS, AIF, private equity, bonds, GIFT City funds).
 - **Plan to a target**: works out the lumpsum or SIP needed to reach a target amount.
 - **SWP income**: monthly or yearly withdrawals from a lumpsum.
 
