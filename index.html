@@ -255,6 +255,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .add-row .add{margin:0}
 .add.copy{border-style:solid;border-color:var(--tint-2);background:var(--tint);color:var(--ink)}
 .add.copy:hover{border-color:var(--chrome)}
+.fixed-type{display:inline-block;padding:7px 6px;color:var(--muted);font-size:14.5px}
 .tosip{margin-top:3px;min-height:20px}
 .mini{border:0;background:transparent;padding:2px 6px;font-size:12.5px;font-weight:600;color:var(--gold);cursor:pointer;border-radius:5px}
 .mini:hover{background:var(--tint)}
@@ -645,7 +646,7 @@ const CATS={
  bond:[['Bond type',['Government Securities (G-Sec)','State Development Loans (SDL)','Treasury Bills','RBI Floating Rate Savings Bonds','PSU Bonds','Corporate Bonds (AAA)','Corporate Bonds (AA and below)','Tax-Free Bonds','54EC Capital Gain Bonds','NCDs','Perpetual / AT1 Bonds','Sovereign Gold Bonds']]]
 };
 const CAT_DEF={mf:'Flexi Cap Fund',sip:'Flexi Cap Fund',sif:'Equity Long-Short Fund',pms:'Multi Cap / Flexi Cap',aif:'Category III (Long-Short)',pe:'Pre-IPO',bond:'PSU Bonds',gift:'Global / US Equity Feeder Fund'};
-const catLabel=k=>k==='mf'?'Fund category':'Category';
+const catLabel=k=>k==='mf'||k==='mfsip'?'Fund category':'Category';
 function catSelect(h){
   const groups=CATS[h.seg],flat=groups.flatMap(g=>g[1]),cur=h.cat||CAT_DEF[h.seg];
   const extra=flat.includes(cur)?'':`<option selected>${esc(cur)}</option>`;
@@ -801,7 +802,7 @@ function rowHTML(h){
   return `<div class="row" data-id="${id}">
    <div><span class="lab">Name</span><input type="text" id="${id}-name" data-f="name" value="${esc(h.name)}" placeholder="${esc(SEGS.find(s=>s.k===h.seg).ph)}" autocomplete="off">${h.seg==='mf'&&!sip?`<div class="tosip" id="${id}-tosip">${sipTwin(h)?'<span class="in-sip">✓ Also in SIP</span>':`<button type="button" class="mini" data-tosip="${id}">+ Also invest as SIP</button>`}</div>`:''}</div>
    <div><span class="lab">${catLabel(h.seg)}</span>${catSelect(h)}</div>
-   <div><span class="lab">Type</span><select id="${id}-mode" data-f="mode"><option value="lump"${sip?'':' selected'}>Lumpsum</option><option value="sip"${sip?' selected':''}>Monthly SIP</option></select></div>
+   ${h.seg==='mf'?`<div><span class="lab">Type</span><span class="fixed-type">${sip?'Monthly SIP':'Lumpsum'}</span></div>`:`<div><span class="lab">Type</span><select id="${id}-mode" data-f="mode"><option value="lump"${sip?'':' selected'}>Lumpsum</option><option value="sip"${sip?' selected':''}>Monthly SIP</option></select></div>`}
    <div><span class="lab">Amount (₹)</span><input class="r" type="text" inputmode="decimal" id="${id}-amount" data-f="amount" value="${h.amount?nf.format(h.amount):''}" placeholder="0"><div class="hint" id="${id}-hint"></div></div>
    <div><span class="lab">Step-up / yr</span><div class="ret"><input class="r" type="number" id="${id}-step" data-f="step" min="0" max="50" step="1" value="${h.step}" ${sip?'':'disabled'} style="color:inherit;font-weight:600${sip?'':';opacity:.35'}"></div><div class="hint"></div></div>
    <div><span class="lab">Expected return p.a.</span><div class="ret"><input class="r" type="number" id="${id}-ret" data-f="ret" min="0" max="60" step="0.5" value="${h.ret}"></div><div class="hint"></div></div>
@@ -815,27 +816,32 @@ const sipTwin=h=>sipKey(h)&&state.holdings.some(x=>x!==h&&x.seg==='mf'&&x.mode==
 const copyable=()=>state.holdings.filter(h=>h.seg==='mf'&&h.mode!=='sip'&&sipKey(h)&&!sipTwin(h));
 function copyAllBtn(){const n=copyable().length,named=state.holdings.some(h=>h.seg==='mf'&&h.mode!=='sip'&&sipKey(h));
   if(!named) return '';
-  return n?`<button class="add copy" type="button" data-copyall="1">⇣ Add a SIP for ${n} lumpsum fund${n>1?'s':''}</button>`:`<span class="in-sip" style="align-self:center">✓ Every lumpsum fund also has a SIP</span>`}
+  return n?`<button class="add copy" type="button" data-copyall="1">⇣ Copy ${n} fund${n>1?'s':''} from Mutual Funds</button>`:`<span class="in-sip" style="align-self:center">✓ All mutual funds are in SIP</span>`}
 function toSip(list){
-  const made=list.map(h=>{const n=newHolding('mf',{name:h.name,cat:h.cat||CAT_DEF.mf,ret:+h.ret||0,amount:0,step:0,mode:'sip'});state.holdings.splice(state.holdings.indexOf(h)+1,0,n);return n});
+  const made=list.map(h=>{const n=newHolding('mf',{name:h.name,cat:h.cat||CAT_DEF.mf,ret:+h.ret||0,amount:0,step:0,mode:'sip'});state.holdings.push(n);return n});
   renderSegments();refresh();
   if(made.length){const f=$(made[0].id+'-amount');f.scrollIntoView({behavior:'smooth',block:'center'});f.focus({preventScroll:true});
-    toast(`${made.length} fund${made.length>1?'s':''} added as Monthly SIP rows under Mutual Funds. Enter a monthly amount for ${made.length>1?'each':'it'}.`)}
+    toast(`${made.length} fund${made.length>1?'s':''} added to SIP Investments. Enter a monthly amount for ${made.length>1?'each':'it'}.`)}
 }
 function syncSipButtons(){
   state.holdings.filter(h=>h.seg==='mf'&&h.mode!=='sip').forEach(h=>{const el=$(h.id+'-tosip');if(el)el.innerHTML=sipTwin(h)?'<span class="in-sip">✓ Also in SIP</span>':`<button type="button" class="mini" data-tosip="${h.id}">+ Also invest as SIP</button>`});
-  const seg=document.querySelector('[data-add="mf"]');if(seg){const row=seg.parentElement;row.innerHTML=seg.outerHTML+copyAllBtn()}
+  const seg=document.querySelector('[data-add="mfsip"]');if(seg){const row=seg.parentElement;row.innerHTML=seg.outerHTML+copyAllBtn()}
 }
+// Entry cards. Mutual funds are entered in two cards (lumpsum and SIP) but stay one Mutual Funds segment in every report.
+const CARDS=[{k:'mf',seg:'mf',mode:'lump',name:'Mutual Funds',desc:'One-time (lumpsum) investments in mutual fund schemes',add:'Add mutual fund'},
+  {k:'mfsip',seg:'mf',mode:'sip',name:'SIP Investments',desc:'Monthly SIPs in mutual fund schemes, with an optional yearly step-up. Counted under Mutual Funds in the charts and summary.',add:'Add SIP'}];
+const cardOf=h=>h.seg==='mf'?(h.mode==='sip'?'mfsip':'mf'):h.seg;
 function renderSegments(){
-  $('segments').innerHTML=SEGS.map((s,i)=>{
-    const hs=state.holdings.filter(h=>h.seg===s.k);
+  const list=SEGS.flatMap(s=>s.k==='mf'?CARDS.map(c=>Object.assign({},s,c)):[Object.assign({},s,{seg:s.k})]);
+  $('segments').innerHTML=list.map(s=>{
+    const hs=state.holdings.filter(h=>cardOf(h)===s.k);
     return `<div class="seg" style="--c:var(--s${s.ci})">
      <div class="seg-head"><h3>${s.name}</h3><span class="desc">${s.desc}</span><div class="subtotal num" id="sub-${s.k}"></div></div>
      <div class="rows">${hs.length?(s.bond
         ?`<div class="row-h"><span>Name</span><span>Bond type</span><span>Coupon</span><span>Amount (₹)</span><span>Maturity</span><span>Yield</span><span>Projected value</span><span></span></div>`
         :`<div class="row-h"><span>Name</span><span>${catLabel(s.k)}</span><span>Type</span><span>Amount (₹)</span><span>Step-up / yr</span><span>Expected return</span><span>Projected value</span><span></span></div>`)
       +hs.map(rowHTML).join('')+(s.bond?`<div class="seg-note" id="bond-note"></div>`:''):`<div class="none">Nothing added yet.</div>`}</div>
-     <div class="add-row"><button class="add" type="button" data-add="${s.k}">+ ${s.add}</button>${s.k==='mf'?copyAllBtn():''}</div>
+     <div class="add-row"><button class="add" type="button" data-add="${s.k}">+ ${s.add}</button>${s.k==='mfsip'?copyAllBtn():''}</div>
     </div>`}).join('');
 }
 function refresh(){
@@ -875,7 +881,8 @@ function refresh(){
   if(bn){const n=mfTargets().length,re=state.holdings.some(h=>isBond(h)&&h.coupon!=='payout');
     bn.textContent=`Coupons are paid once a year. When a bond matures before ${endYear}, the amount is assumed to go into a similar bond at the same yield until ${endYear}. The yearly coupon is the amount times the yield.`
       +(re?(n?` Reinvested coupons are split equally across the ${n} mutual fund${n>1?'s':''} listed above and grow at each fund's expected return.`:` Reinvested coupons grow at ${MF_FALLBACK}% until you add a mutual fund above.`):'');}
-  SEGS.forEach(s=>{const e=$('sub-'+s.k);if(e) e.innerHTML=R.segInv[s.k][Y]?`${short(R.segInv[s.k][Y])} invested → <b>${short(R.seg[s.k][Y])}</b>`:''});
+  SEGS.filter(s=>s.k!=='mf').forEach(s=>{const e=$('sub-'+s.k);if(e) e.innerHTML=R.segInv[s.k][Y]?`${short(R.segInv[s.k][Y])} invested → <b>${short(R.seg[s.k][Y])}</b>`:''});
+  ['mf','mfsip'].forEach(c=>{const e=$('sub-'+c);if(!e)return;let iv=0,fv=0;state.holdings.filter(h=>cardOf(h)===c).forEach(h=>{const r=R.rows[h.id];if(r){iv+=r.inv;fv+=r.fv}});e.innerHTML=iv?`${short(iv)} invested → <b>${short(fv)}</b>`:''});
   drawChart(R);drawAlloc(R);drawTable(R);drawSummary();drawTax(R);persist();
 }
 
@@ -1051,7 +1058,7 @@ $('segments').addEventListener('click',e=>{
   const ts=e.target.closest('[data-tosip]'),ca=e.target.closest('[data-copyall]');
   if(ts){const h=state.holdings.find(x=>x.id===ts.dataset.tosip);if(h&&!sipKey(h)){toast('Enter the fund name first, then add it as a SIP.');$(h.id+'-name').focus();return}if(h)toSip([h]);return}
   if(ca){toSip(copyable());return}
-  if(a){const h=newHolding(a.dataset.add);state.holdings.push(h);renderSegments();refresh();$(h.id+'-name').focus()}
+  if(a){const h=a.dataset.add==='mfsip'?newHolding('mf',{mode:'sip'}):newHolding(a.dataset.add);state.holdings.push(h);renderSegments();refresh();$(h.id+'-name').focus()}
   if(d){state.holdings=state.holdings.filter(h=>h.id!==d.dataset.del);renderSegments();refresh()}
 });
 $('c-name').addEventListener('input',e=>{state.name=e.target.value;refresh()});
