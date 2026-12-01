@@ -1422,10 +1422,12 @@ function buildPdf(){
 ['btn-xlsx','btn-xlsx2'].forEach(i=>$(i).addEventListener('click',buildXlsx));
 
 /* ---------- keep the plan across reloads ---------- */
-function persist(){try{localStorage.setItem('wealth-projection-draft',JSON.stringify(state))}catch(e){}}
+// Client plans are kept only while the page is open, so a reload or the next person on the same device starts fresh.
+// Plans saved by earlier versions of the tool are wiped on load.
+try{['wealth-projection-draft','wealth-goal-draft','wealth-swp-draft'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+function persist(){}
 function start(saved){
   let s=saved&&saved.holdings?saved:null;
-  if(!s){try{s=JSON.parse(localStorage.getItem('wealth-projection-draft')||'null')}catch(e){}}
   if(s&&Array.isArray(s.holdings)) state=Object.assign(blank(),s);
   state.holdings.forEach(h=>{if(!h.cat)h.cat=CAT_DEF[h.seg];if(isBond(h)){if(!h.coupon)h.coupon='reinvest';if(!(+h.mat>0))h.mat=5}});
   show();
@@ -1706,14 +1708,13 @@ function gXlsx(){
 ['g-xlsx','g-xlsx2'].forEach(i=>$(i).addEventListener('click',gXlsx));
 
 /* storage + routing between the two tools */
-function gpersist(){try{localStorage.setItem('wealth-goal-draft',JSON.stringify(G))}catch(e){}}
-try{const s=JSON.parse(localStorage.getItem('wealth-goal-draft')||'null');if(s&&Array.isArray(s.rows)){G=Object.assign(gblank(),s);gseq=G.rows.length+10;G.rows.forEach((r,i)=>r.id='g'+(i+1))}}catch(e){}
+function gpersist(){}
 let gReady=false;
 function route(){
   const h=location.hash,goal=h==='#goal',swp=h==='#swp';
   $('goal').hidden=!goal;$('swp').hidden=!swp;
   if(goal||swp){$('intake').hidden=true;$('dash').hidden=true;
-    if(goal){if(!gReady){if(!G.name&&state.name){G.name=state.name;G.age=state.age}gshow();gReady=true}else grefresh()}
+    if(goal){if(!gReady){if(!G.name&&state.started&&state.name){G.name=state.name;G.age=state.age}gshow();gReady=true}else grefresh()}
     else sroute();
     window.scrollTo(0,0);
   }else show();
@@ -2017,8 +2018,7 @@ function sXlsx(){
 }
 ['s-pdf','s-pdf2'].forEach(i=>$(i).addEventListener('click',sPdf));
 ['s-xlsx','s-xlsx2'].forEach(i=>$(i).addEventListener('click',sXlsx));
-function spersist(){try{localStorage.setItem('wealth-swp-draft',JSON.stringify(SW))}catch(e){}}
-try{const s=JSON.parse(localStorage.getItem('wealth-swp-draft')||'null');if(s&&Array.isArray(s.funds)){SW=Object.assign(sblank(),s);SW.funds.forEach((f,i)=>f.id='s'+(i+1));sseq=SW.funds.length+10}}catch(e){}
+function spersist(){}
 let sReady=false;
 function sroute(){if(!sReady){if(!SW.name&&state.name){SW.name=state.name}sshow();sReady=true}else srefresh()}
 window.addEventListener('hashchange',route);

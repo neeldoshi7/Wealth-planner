@@ -1,6 +1,6 @@
 // Offline support. The page itself is fetched fresh when online (so updates show at once) and served from cache when offline.
 // The PDF/Excel libraries and fonts are cached after first use.
-const CACHE='wealth-plan-v1';
+const CACHE='wealth-plan-v2';
 const CORE=['./','./index.html','./manifest.webmanifest','./apple-touch-icon.png','./icon-192.png','./icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
